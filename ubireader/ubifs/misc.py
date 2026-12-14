@@ -100,15 +100,12 @@ def process_reg_file(ubifs: Ubifs, inode: Inode, path: str, inodes: Mapping[int,
         if 'data' in inode:
             compr_type = 0
             sorted_data = sorted(inode['data'], key=lambda x: x.key['khash'])
-            last_khash = start_key - 1
 
             for data in sorted_data:
-                # If data nodes are missing in sequence, fill in blanks
-                # with \x00 * UBIFS_BLOCK_SIZE
-                if data.key['khash'] - last_khash != 1:
-                    while 1 != (data.key['khash'] - last_khash):
-                        buf += b'\x00' * UBIFS_BLOCK_SIZE
-                        last_khash += 1
+                # Missing data nodes are holes, and a node can hold less than
+                # a full block, so fill with \x00 up to the start of this block.
+                block_start = (data.key['khash'] - start_key) * UBIFS_BLOCK_SIZE
+                buf += b'\x00' * (block_start - len(buf))
 
                 compr_type = data.compr_type
                 ubifs.file.seek(data.offset)
@@ -129,7 +126,6 @@ def process_reg_file(ubifs: Ubifs, inode: Inode, path: str, inodes: Mapping[int,
 
                 buf += decompress(compr_type, data.size, d)
 
-                last_khash = data.key['khash']
                 verbose_log(process_reg_file, 'ino num: %s, compression: %s, path: %s' % (inode['ino'].key['ino_num'], compr_type, path))
 
     except Exception as e:
